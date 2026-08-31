@@ -2,13 +2,13 @@
 Contributors: dimitriaus
 Tags: html5, validation, woocommerce, trailing-slash, markup
 Requires at least: 4.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPL v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.en.html
 
-HTML validatator errors fix in WordPress and WooCommerce.
+HTML validator errors fix in WordPress and WooCommerce.
 
 == Description ==
 
@@ -62,6 +62,9 @@ No. The WooCommerce fixes section only appears in settings and only runs when Wo
 Yes, the plugin uses standard WordPress hooks and PHP functions compatible with WordPress 4.0+.
 
 == Changelog ==
+
+= 1.5.2 =
+* Updated: Tested up to WordPress 7.1.
 
 = 1.5.1 =
 * Updated: Requires PHP bumped to 7.4 (WordPress 7.0 minimum); Tested up to 7.0.
