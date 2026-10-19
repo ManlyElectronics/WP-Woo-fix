@@ -1,10 +1,10 @@
 === Manly Fix ===
 Contributors: dimitriaus
 Tags: html5, validation, woocommerce, trailing-slash, markup
-Requires at least: 4.0
+Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.2
+Stable tag: 1.5.5
 License: GPL v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.en.html
 
@@ -31,6 +31,10 @@ Applies configurable HTML fixes to WordPress and WooCommerce page output. Each f
 * **Remove invalid `as` from prefetch links** - Removes the invalid `as` attribute from `<link rel="prefetch">` elements emitted by WooCommerce.
   *Validator: "A `link` element with an `as` attribute must have a `rel` attribute that contains the value `preload` or the value `modulepreload`."*
 
+* **Remove oEmbed discovery links** - Removes the oEmbed discovery `<link>` elements from the page head.
+
+* **Normalize Button block width CSS** - Expands the core Button block width `calc()` formula in inline styles into an equivalent formula accepted by the HTML validator.
+
 === WooCommerce Fixes ===
 
 These fixes are only shown when WooCommerce is active.
@@ -40,6 +44,12 @@ These fixes are only shown when WooCommerce is active.
 
 * **Add placeholder src to Interactivity API images** - Adds a transparent placeholder `src` and an empty `alt=""` to `<img>` elements that use the WordPress Interactivity API but have no static attributes. Real values are set by JavaScript at runtime.
   *Validator: "Element `img` is missing one or more of the following attributes: `src`, `srcset`." / "An `img` element must have an `alt` attribute."*
+
+* **Correct gallery SVG attributes** - Renames the invalid `fillrule` and `cliprule` attributes on product gallery SVG paths to `fill-rule` and `clip-rule`.
+
+* **Remove redundant gallery dialog role** - Removes the redundant `role="dialog"` from the product gallery `<dialog>` element.
+
+* **Remove invalid current-page span label** - Removes `aria-label` from the role-less current-page `<span>` in pagination.
 
 == Installation ==
 
@@ -59,9 +69,16 @@ Yes. Go to **Settings → Manly Fix** and toggle each fix on or off.
 No. The WooCommerce fixes section only appears in settings and only runs when WooCommerce is active.
 
 = Is this compatible with all WordPress versions? =
-Yes, the plugin uses standard WordPress hooks and PHP functions compatible with WordPress 4.0+.
+Yes, the plugin uses standard WordPress hooks and PHP functions compatible with WordPress 6.2+.
 
 == Changelog ==
+
+= 1.5.5 =
+* Added: Normalize Button block width CSS fix.
+* Added WooCommerce fixes: gallery SVG attributes, gallery dialog role, current-page pagination span label.
+* Fixed: Output buffer is now flushed at shutdown only if it is still open and topmost.
+* Updated: Requires WordPress 6.2 (uses WP_HTML_Tag_Processor).
+* Fixed: readme typo.
 
 = 1.5.2 =
 * Updated: Tested up to WordPress 7.1.

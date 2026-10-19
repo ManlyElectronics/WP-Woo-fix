@@ -15,12 +15,13 @@
  * @wordpress-plugin
  * Plugin Name: Manly Fix
  * Description: Applies configurable HTML fixes to WordPress and WooCommerce page output. Each fix can be individually enabled or disabled.
- * Version:     1.5.2
+ * Version:     1.5.5
  * Author:      Manly Electronics
  * Author URI:  https://manlyelectronics.com.au
  * License:     GPL-3.0
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Requires PHP: 7.4
+ * Requires at least: 6.2
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -28,6 +29,71 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MANLY_FIX_OPTION', 'manly_fix_options' );
+
+/**
+ * Correct WooCommerce gallery markup without altering upstream plugin files.
+ *
+ * @param string $html Rendered block HTML.
+ * @param array  $block Parsed block.
+ * @return string
+ */
+function manly_fix_gallery_markup( $html, $block ) {
+	$name = $block['blockName'] ?? '';
+	if ( ! in_array( $name, array( 'woocommerce/product-gallery', 'woocommerce/product-gallery-large-image-next-previous' ), true ) ) {
+		return $html;
+	}
+	$options   = manly_fix_get_options();
+	$processor = new WP_HTML_Tag_Processor( $html );
+	while ( $processor->next_tag() ) {
+		if ( 'PATH' === $processor->get_tag() && ! empty( $options['fix_gallery_svg_attrs'] ) ) {
+			$renames = array(
+				'fillrule' => 'fill-rule',
+				'cliprule' => 'clip-rule',
+			);
+			foreach ( $renames as $old => $new ) {
+				$value = $processor->get_attribute( $old );
+				if ( null !== $value ) {
+					if ( null === $processor->get_attribute( $new ) ) {
+						$processor->set_attribute( $new, $value );
+					}
+					$processor->remove_attribute( $old );
+				}
+			}
+		}
+		if ( 'DIALOG' === $processor->get_tag()
+			&& $processor->has_class( 'wc-block-product-gallery-dialog' )
+			&& 'dialog' === $processor->get_attribute( 'role' )
+			&& ! empty( $options['fix_gallery_dialog_role'] ) ) {
+			$processor->remove_attribute( 'role' );
+		}
+	}
+	return $processor->get_updated_html();
+}
+add_filter( 'render_block', 'manly_fix_gallery_markup', 20, 2 );
+
+/**
+ * Remove WooCommerce's label from role-less current-page pagination spans.
+ * Preserve aria-current, visible page numbers, link labels and explicit roles.
+ *
+ * @param string $html Pagination HTML.
+ * @return string
+ */
+function manly_fix_pagination_span_label( $html ) {
+	$options = manly_fix_get_options();
+	if ( empty( $options['fix_pagination_span_label'] ) ) {
+		return $html;
+	}
+	$processor = new WP_HTML_Tag_Processor( $html );
+	while ( $processor->next_tag( array( 'tag_name' => 'SPAN' ) ) ) {
+		if ( $processor->has_class( 'page-numbers' )
+			&& $processor->has_class( 'current' )
+			&& null === $processor->get_attribute( 'role' ) ) {
+			$processor->remove_attribute( 'aria-label' );
+		}
+	}
+	return $processor->get_updated_html();
+}
+add_filter( 'paginate_links_output', 'manly_fix_pagination_span_label', 20 );
 
 /**
  * Returns plugin options merged with defaults.
@@ -43,9 +109,13 @@ function manly_fix_get_options() {
 		'fix_router_style_head'     => 1,
 		'fix_prefetch_as_attr'      => 1,
 		'fix_remove_oembed'         => 1,
+		'fix_button_width_css'      => 1,
 		// WooCommerce fixes.
 		'fix_mini_cart_role'        => 1,
 		'fix_interactivity_img_src' => 1,
+		'fix_gallery_svg_attrs'     => 1,
+		'fix_gallery_dialog_role'   => 1,
+		'fix_pagination_span_label' => 1,
 	);
 	return wp_parse_args( get_option( MANLY_FIX_OPTION, array() ), $defaults );
 }
@@ -68,11 +138,30 @@ add_action(
 		add_settings_field( 'fix_router_style_head', 'Move router style to &lt;head&gt;', 'manly_fix_field_router_style_head', 'manly-fix', 'manly_fix_wp' );
 		add_settings_field( 'fix_prefetch_as_attr', 'Remove invalid <code>as</code> from prefetch links', 'manly_fix_field_prefetch_as_attr', 'manly-fix', 'manly_fix_wp' );
 		add_settings_field( 'fix_remove_oembed', 'Remove oEmbed discovery links', 'manly_fix_field_remove_oembed', 'manly-fix', 'manly_fix_wp' );
+		add_settings_field( 'fix_button_width_css', 'Normalize Button block width CSS', 'manly_fix_field_button_width_css', 'manly-fix', 'manly_fix_wp' );
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			add_settings_section( 'manly_fix_woo', 'WooCommerce Fixes', null, 'manly-fix' );
 			add_settings_field( 'fix_mini_cart_role', 'Mini-cart role="dialog"', 'manly_fix_field_mini_cart_role', 'manly-fix', 'manly_fix_woo' );
 			add_settings_field( 'fix_interactivity_img_src', 'Add placeholder src to Interactivity API images', 'manly_fix_field_interactivity_img_src', 'manly-fix', 'manly_fix_woo' );
+			$woo_fields = array(
+				'fix_gallery_svg_attrs'     => 'Correct gallery SVG attributes',
+				'fix_gallery_dialog_role'   => 'Remove redundant gallery dialog role',
+				'fix_pagination_span_label' => 'Remove invalid current-page span label',
+			);
+			foreach ( $woo_fields as $key => $label ) {
+				add_settings_field(
+					$key,
+					$label,
+					function ( $args ) {
+						$options = manly_fix_get_options();
+						printf( '<input type="checkbox" name="%s[%s]" value="1" %s>', esc_attr( MANLY_FIX_OPTION ), esc_attr( $args['key'] ), checked( 1, $options[ $args['key'] ], false ) );
+					},
+					'manly-fix',
+					'manly_fix_woo',
+					array( 'key' => $key )
+				);
+			}
 		}
 	}
 );
@@ -91,8 +180,12 @@ function manly_fix_sanitize( $input ) {
 		'fix_router_style_head'     => ! empty( $input['fix_router_style_head'] ) ? 1 : 0,
 		'fix_prefetch_as_attr'      => ! empty( $input['fix_prefetch_as_attr'] ) ? 1 : 0,
 		'fix_remove_oembed'         => ! empty( $input['fix_remove_oembed'] ) ? 1 : 0,
+		'fix_button_width_css'      => ! empty( $input['fix_button_width_css'] ) ? 1 : 0,
 		'fix_mini_cart_role'        => ! empty( $input['fix_mini_cart_role'] ) ? 1 : 0,
 		'fix_interactivity_img_src' => ! empty( $input['fix_interactivity_img_src'] ) ? 1 : 0,
+		'fix_gallery_svg_attrs'     => ! empty( $input['fix_gallery_svg_attrs'] ) ? 1 : 0,
+		'fix_gallery_dialog_role'   => ! empty( $input['fix_gallery_dialog_role'] ) ? 1 : 0,
+		'fix_pagination_span_label' => ! empty( $input['fix_pagination_span_label'] ) ? 1 : 0,
 	);
 }
 
@@ -107,6 +200,30 @@ function manly_fix_field_trailing_slash() {
 		'<input type="checkbox" name="%s[fix_trailing_slash]" value="1" %s><br><span class="description">Removes XHTML-style trailing slashes (<code>/&gt;</code>) from void elements for HTML5.</span>',
 		esc_attr( MANLY_FIX_OPTION ),
 		checked( 1, $o['fix_trailing_slash'], false )
+	);
+}
+
+/** Render the Button width CSS option. */
+function manly_fix_field_button_width_css() {
+	$options = manly_fix_get_options();
+	printf( '<input type="checkbox" name="%s[fix_button_width_css]" value="1" %s><br><span class="description">Expands the core Button width calculation into an equivalent formula accepted by the HTML validator.</span>', esc_attr( MANLY_FIX_OPTION ), checked( 1, $options['fix_button_width_css'], false ) );
+}
+
+/**
+ * Expand only the known core Button width formula in inline styles.
+ *
+ * @param string $html Page output.
+ * @return string
+ */
+function manly_fix_button_width_css( $html ) {
+	return preg_replace_callback(
+		'#<style\b[^>]*>.*?</style\s*>#is',
+		function ( $style_block ) {
+			$pattern  = '~calc\(\s*var\(--wp--block-button--width\)\s*\*\s*1%\s*-\s*var\(--wp--style--block-gap,\s*(?:0)?\.5em\)\s*\*\s*\(\s*1\s*-\s*var\(--wp--block-button--width\)\s*/\s*100\s*\)\s*\)~';
+			$expanded = 'calc(var(--wp--block-button--width)*1% - var(--wp--style--block-gap, .5em) + var(--wp--style--block-gap, .5em)*var(--wp--block-button--width)/100)';
+			return preg_replace( $pattern, $expanded, $style_block[0] );
+		},
+		$html
 	);
 }
 
@@ -199,7 +316,7 @@ function manly_fix_field_interactivity_img_src() {
 add_filter(
 	'plugin_action_links_manly-fix/manly-fix.php',
 	function ( $links ) {
-		$links[] = '<a href="' . admin_url( 'options-general.php?page=manly-fix' ) . '">' . __( 'Settings', 'manly-fix' ) . '</a>';
+		$links[] = '<a href="' . admin_url( 'options-general.php?page=manly-fix' ) . '">Settings</a>';
 		return $links;
 	}
 );
@@ -291,12 +408,38 @@ add_action(
 
 // --- Output buffer (template_redirect) for all remaining fixes ---------------
 
+/**
+ * Stores and returns the output buffer level owned by this plugin.
+ *
+ * @param int|null $new_level Level to store, or null to only read.
+ * @return int Stored level, 0 when no buffer is owned.
+ */
+function manly_fix_buffer_level( $new_level = null ) {
+	static $level = 0;
+	if ( null !== $new_level ) {
+		$level = $new_level;
+	}
+	return $level;
+}
+
+/**
+ * Flushes the plugin's buffer only if it is still open and topmost.
+ */
+function manly_fix_flush_buffer() {
+	$level = manly_fix_buffer_level();
+	manly_fix_buffer_level( 0 );
+	if ( $level > 0 && ob_get_level() === $level ) {
+		ob_end_flush();
+	}
+}
+
 add_action(
 	'template_redirect',
 	function () {
 		$options = manly_fix_get_options();
 
 		$needs_buffer = ! empty( $options['fix_trailing_slash'] )
+			|| ! empty( $options['fix_button_width_css'] )
 			|| ! empty( $options['fix_redundant_aria_hidden'] )
 			|| ! empty( $options['fix_prefetch_as_attr'] )
 			|| ! empty( $options['fix_mini_cart_role'] )
@@ -306,8 +449,12 @@ add_action(
 			return;
 		}
 
+		$level_before = ob_get_level();
 		ob_start(
 			function ( $html ) use ( $options ) {
+				if ( ! empty( $options['fix_button_width_css'] ) ) {
+					$html = manly_fix_button_width_css( $html );
+				}
 
 				// Trailing slashes: remove from void elements.
 				if ( ! empty( $options['fix_trailing_slash'] ) ) {
@@ -397,7 +544,10 @@ add_action(
 				return $html;
 			}
 		);
-		// Explicitly close the buffer before WordPress's own shutdown handler (priority 1).
-		add_action( 'shutdown', function() { ob_end_flush(); }, 0 );
+		// Flush before WordPress's own shutdown handler (priority 1).
+		if ( ob_get_level() > $level_before ) {
+			manly_fix_buffer_level( ob_get_level() );
+			add_action( 'shutdown', 'manly_fix_flush_buffer', 0 );
+		}
 	}
 );
