@@ -15,7 +15,7 @@
  * @wordpress-plugin
  * Plugin Name: Manly Fix
  * Description: Applies configurable HTML fixes to WordPress and WooCommerce page output. Each fix can be individually enabled or disabled.
- * Version:     1.5.5
+ * Version:     1.5.6
  * Author:      Manly Electronics
  * Author URI:  https://manlyelectronics.com.au
  * License:     GPL-3.0
